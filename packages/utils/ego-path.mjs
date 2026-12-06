@@ -59,7 +59,8 @@ function findOnPath(kind) {
     try {
       const output = execFileSync(which, [name], {
         encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore']
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 2000
       })
       const found = output.split(/\r?\n/).map((line) => line.trim()).find(Boolean)
       if (found && fs.existsSync(found)) return found

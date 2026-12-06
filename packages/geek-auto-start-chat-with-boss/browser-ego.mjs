@@ -192,6 +192,7 @@ class EgoPage {
         }
       } catch {}
     }, 200)
+    this._netTimer.unref?.()
   }
   async waitForResponse(predicate, options = {}) {
     const deadline = Date.now() + (options?.timeout ?? 30000)

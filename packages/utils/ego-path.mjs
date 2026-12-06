@@ -33,6 +33,9 @@ function platformCandidates(kind) {
         }
       }
     }
+    for (const name of ['ego-browser', 'ego']) {
+      candidates.push(path.join(os.homedir(), '.local', 'bin', name))
+    }
   } else {
     const names = app ? ['ego', 'ego lite', 'ego-lite'] : ['ego-browser', 'ego', 'ego-lite']
     for (const dir of ['/opt/ego-lite', '/opt/ego', '/usr/local/bin', '/usr/bin', path.join(os.homedir(), '.local', 'bin')]) {

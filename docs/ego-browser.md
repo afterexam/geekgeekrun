@@ -40,9 +40,12 @@ $env:GGR_BROWSER = "ego"
 程序会依次查找：
 
 1. `GGR_EGO_EXE`
-2. `EGO_BROWSER_BIN`
+2. `EGO_BROWSER_BIN` / `EGO_BROWSER_PATH` / `GGR_EGO_BROWSER`
 3. 各平台常见安装目录
 4. `PATH` 中的 `ego-browser` / `ego`
+
+macOS 安装后，`ego-browser` 通常在 `~/.local/bin`；如果该目录不在 PATH，
+用 `EGO_BROWSER_BIN` 指向它即可。
 
 如果自动查找失败，显式指定：
 

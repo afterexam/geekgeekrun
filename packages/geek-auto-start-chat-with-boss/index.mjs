@@ -1628,8 +1628,8 @@ async function toRecommendPage (hooks) {
             if (hasGoToChatPage) {
               await page.goBack()
               await page.waitForFunction(() => {
-                return location.href.startsWith(`https://www.zhipin.com/web/geek/jobs`) && document.readyState === 'complete'
-              })
+                return location.href.startsWith(`https://www.zhipin.com/web/geek/jobs`) && document.readyState !== 'loading'
+              }, { timeout: 30000 }).catch(() => {})
               await sleepWithRandomDelay(2000)
             }
             const closeDialogButtonProxy = await page.$('.greet-boss-dialog .greet-boss-footer .cancel-btn')

@@ -1587,7 +1587,8 @@ async function toRecommendPage (hooks) {
             ])
             if (!addFriendResponse) {
               await sleep(2000)
-              if (page.url().startsWith('https://www.zhipin.com/web/geek/chat')) {
+              const currentUrl = await page.evaluate(() => location.href)
+              if (currentUrl.startsWith('https://www.zhipin.com/web/geek/chat')) {
                 throw new Error('PAGE_JUMPED_TO_CHAT_PAGE')
               }
               if (await page.$('.greet-boss-dialog')) {
@@ -1603,7 +1604,8 @@ async function toRecommendPage (hooks) {
             }
             catch(err) {
               await sleep(2000)
-              if (page.url().startsWith('https://www.zhipin.com/web/geek/chat')) {
+              const currentUrl = await page.evaluate(() => location.href)
+              if (currentUrl.startsWith('https://www.zhipin.com/web/geek/chat')) {
                 throw new Error('PAGE_JUMPED_TO_CHAT_PAGE')
               }
               else {

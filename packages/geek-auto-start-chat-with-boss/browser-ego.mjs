@@ -299,7 +299,7 @@ export async function launch() {
   if (!bridgeFile) throw new Error('EGO_BRIDGE_FILE_NOT_FOUND')
   const bridgeOutDir = path.join(os.homedir(), '.geekgeekrun')
   fs.mkdirSync(bridgeOutDir, { recursive: true })
-  const bridgeOut = path.join(bridgeOutDir, 'browser-ego-bridge.mjs')
+  const bridgeOut = path.join(bridgeOutDir, `browser-ego-bridge-${process.pid}.mjs`)
   fs.writeFileSync(bridgeOut, fs.readFileSync(bridgeFile))
   const bridgePath = pathToFileURL(bridgeOut).href
   const code = `globalThis.GGR_BRIDGE_PORT=${port}; await import(${JSON.stringify(bridgePath)})`

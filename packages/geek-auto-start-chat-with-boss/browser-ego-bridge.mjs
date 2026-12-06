@@ -36,7 +36,11 @@ async function runEval(page, code, arg) {
 
 async function assignElement(page, selector) {
   return page.evaluate((sel) => {
-    const el = document.querySelector(sel)
+    const query = String(sel || '').trim();
+    const xpathQuery = query.startsWith('xpath/') ? query.slice(6) : query;
+    const el = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
+      ? document.evaluate(xpathQuery, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
+      : document.querySelector(xpathQuery)
     if (!el) return null
     const id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
     el.setAttribute('data-ggr-id', id)
@@ -46,7 +50,12 @@ async function assignElement(page, selector) {
 
 async function assignAll(page, selector) {
   return page.evaluate((sel) => {
-    return [...document.querySelectorAll(sel)].map((el) => {
+    const query = String(sel || '').trim();
+    const xpathQuery = query.startsWith('xpath/') ? query.slice(6) : query;
+    const list = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
+      ? (() => { const r = document.evaluate(xpathQuery, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); return Array.from({ length: r.snapshotLength }, (_, i) => r.snapshotItem(i)) })()
+      : [...document.querySelectorAll(xpathQuery)];
+    return list.map((el) => {
       const id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
       el.setAttribute('data-ggr-id', id)
       return id
@@ -249,14 +258,25 @@ const handlers = {
     return true
   },
   async click({ pageId, selector }) {
-    await pageOf(pageId).evaluate((sel) => document.querySelector(sel)?.click(), selector)
+    await pageOf(pageId).evaluate((sel) => (() => { const q = String(sel || '').trim(); const x = q.startsWith('xpath/') ? q.slice(6) : q; return (x.startsWith('//') || x.startsWith('(')) ? document.evaluate(x, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue : document.querySelector(x) })()?.click(), selector)
     return true
   },
   async waitForSelector({ pageId, selector, timeout }) {
-    try {
-      await pageOf(pageId).waitForSelector(selector, { timeout: timeout || 15000 })
-    } catch {}
-    return await assignElement(pageOf(pageId), selector)
+    const page = pageOf(pageId)
+    const isXPath = /^\s*(xpath\/|\/\/|\()/.test(String(selector || ''))
+    if (!isXPath) {
+      try {
+        await page.waitForSelector(selector, { timeout: timeout || 15000 })
+      } catch {}
+      return await assignElement(page, selector)
+    }
+    const deadline = Date.now() + (timeout || 15000)
+    while (Date.now() < deadline) {
+      const id = await assignElement(page, selector)
+      if (id) return id
+      await page.waitForTimeout(200)
+    }
+    return null
   },
   async waitForFunction({ pageId, code, arg, timeout }) {
     return await waitForFunction(pageOf(pageId), code, arg, timeout)

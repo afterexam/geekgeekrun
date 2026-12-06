@@ -1,6 +1,6 @@
 # 牛人快跑 - GeekGeekRun
 
-一款可以帮助你在BOSS直聘上**自动批量开聊BOSS**的脚本，基于Puppeteer。
+一款可以帮助你在BOSS直聘上**自动批量开聊BOSS**的脚本，支持 Puppeteer 与 ego lite。
 
 > 默认使用 ego lite 浏览器；原 worker 流程、界面和数据库保持不变。
 > 设置 `GGR_BROWSER=puppeteer` 可切回原 Puppeteer 模式。

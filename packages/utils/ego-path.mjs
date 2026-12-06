@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
-const envKeys = ['GGR_EGO_EXE', 'EGO_BROWSER_BIN']
+const envKeys = ['GGR_EGO_EXE', 'EGO_BROWSER_BIN', 'EGO_BROWSER_PATH', 'GGR_EGO_BROWSER']
 
 function platformCandidates(kind) {
   const app = kind === 'app'

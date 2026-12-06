@@ -38,9 +38,12 @@ async function assignElement(page, selector) {
   return page.evaluate((sel) => {
     const query = String(sel || '').trim();
     const xpathQuery = query.startsWith('xpath/') ? query.slice(6) : query;
-    const el = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
-      ? document.evaluate(xpathQuery, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
-      : document.querySelector(xpathQuery)
+    let el = null
+    try {
+      el = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
+        ? document.evaluate(xpathQuery, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
+        : document.querySelector(xpathQuery)
+    } catch {}
     if (!el) return null
     const id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
     el.setAttribute('data-ggr-id', id)
@@ -52,9 +55,12 @@ async function assignAll(page, selector) {
   return page.evaluate((sel) => {
     const query = String(sel || '').trim();
     const xpathQuery = query.startsWith('xpath/') ? query.slice(6) : query;
-    const list = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
-      ? (() => { const r = document.evaluate(xpathQuery, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); return Array.from({ length: r.snapshotLength }, (_, i) => r.snapshotItem(i)) })()
-      : [...document.querySelectorAll(xpathQuery)];
+    let list = []
+    try {
+      list = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
+        ? (() => { const r = document.evaluate(xpathQuery, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); return Array.from({ length: r.snapshotLength }, (_, i) => r.snapshotItem(i)) })()
+        : [...document.querySelectorAll(xpathQuery)]
+    } catch {}
     return list.map((el) => {
       const id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
       el.setAttribute('data-ggr-id', id)

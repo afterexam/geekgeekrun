@@ -19,6 +19,14 @@ pnpm install
 pnpm --filter geekgeekrun-ui build
 ```
 
+如果需要使用每日计划任务脚本，再执行一次打包：
+
+```bash
+pnpm --filter geekgeekrun-ui build:unpack
+```
+
+打包产物在 `packages/ui/dist/` 下；Windows 每日脚本使用 `dist/win-unpacked/geekgeekrun.exe`。
+
 显式选择模式：
 
 ```bash

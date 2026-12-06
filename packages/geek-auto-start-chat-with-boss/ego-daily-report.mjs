@@ -1,0 +1,56 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import Database from 'better-sqlite3'
+
+const runtime = path.join(os.homedir(), '.geekgeekrun')
+const storageDir = path.join(runtime, 'storage')
+const logDir = path.join(runtime, 'logs')
+fs.mkdirSync(logDir, { recursive: true })
+const baselineFile = path.join(storageDir, 'ego-run-baseline.json')
+const baseline = fs.existsSync(baselineFile)
+  ? JSON.parse(fs.readFileSync(baselineFile, 'utf8'))
+  : { startedAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(), counts: {} }
+
+const db = new Database(path.join(storageDir, 'public.db'), { readonly: true })
+const tables = ['job_info', 'chat_startup_log', 'mark_as_not_suit_log', 'chat_message_record', 'llm_model_usage_record']
+const labels = {
+  job_info: '看过职位',
+  chat_startup_log: '开聊',
+  mark_as_not_suit_log: '标记不合适',
+  chat_message_record: '复聊消息',
+  llm_model_usage_record: 'LLM 调用'
+}
+const current = {}
+for (const t of tables) current[t] = db.prepare(`select count(*) c from ${t}`).get().c
+const chats = db
+  .prepare(
+    `SELECT c.date, j.jobName, j.address
+     FROM chat_startup_log c
+     LEFT JOIN job_info j ON c.encryptJobId = j.encryptJobId
+     WHERE c.date > ?
+     ORDER BY c.date ASC`
+  )
+  .all(baseline.startedAt)
+db.close()
+
+const lines = []
+lines.push(`# GeekGeekRun 当日汇报`)
+lines.push('')
+lines.push(`基线时间：${baseline.startedAt}`)
+lines.push('')
+lines.push('| 指标 | 新增 |')
+lines.push('| --- | ---: |')
+for (const t of tables) lines.push(`| ${labels[t]} | ${current[t] - (baseline.counts?.[t] ?? 0)} |`)
+lines.push('')
+lines.push('## 开聊名单')
+if (!chats.length) lines.push('（无）')
+else for (const r of chats) lines.push(`- ${r.jobName || '(未知职位)'}${r.address ? ` @ ${r.address}` : ''} · ${r.date}`)
+
+const out = lines.join('\n') + '\n'
+const day = new Date().toISOString().slice(0, 10)
+const reportFile = path.join(logDir, `daily-report-${day}.md`)
+fs.writeFileSync(reportFile, out)
+fs.appendFileSync(path.join(logDir, 'daily-report.log'), `\n===== ${new Date().toISOString()} =====\n${out}`)
+console.log(out)
+console.log('REPORT_FILE', reportFile)

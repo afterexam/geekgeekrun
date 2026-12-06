@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 const runtime = path.join(os.homedir(), '.geekgeekrun')
 const storageDir = path.join(runtime, 'storage')
 const baselineFile = path.join(storageDir, 'ego-run-baseline.json')
+const dbFile = path.join(storageDir, 'public.db')
 const tables = [
   'job_info',
   'chat_startup_log',
@@ -14,12 +15,30 @@ const tables = [
   'llm_model_usage_record'
 ]
 
-const db = new Database(path.join(storageDir, 'public.db'), { readonly: true })
+fs.mkdirSync(storageDir, { recursive: true })
+
 const counts = {}
-for (const table of tables) {
-  counts[table] = db.prepare(`select count(*) c from ${table}`).get().c
+for (const table of tables) counts[table] = 0
+
+if (fs.existsSync(dbFile)) {
+  let db = null
+  try {
+    db = new Database(dbFile, { readonly: true })
+    for (const table of tables) {
+      try {
+        counts[table] = db.prepare(`select count(*) c from ${table}`).get().c
+      } catch {
+        counts[table] = 0
+      }
+    }
+  } catch {
+    // The database is created/migrated on first app launch; a baseline of 0 is enough.
+  } finally {
+    try {
+      db?.close()
+    } catch {}
+  }
 }
-db.close()
 
 const baseline = {
   startedAt: new Date().toISOString(),

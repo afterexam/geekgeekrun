@@ -1,0 +1,78 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+
+const envKeys = ['GGR_EGO_EXE', 'EGO_BROWSER_BIN']
+
+function platformCandidates(kind) {
+  const app = kind === 'app'
+  const winNames = app
+    ? ['ego.exe', 'ego lite.exe']
+    : ['ego-browser.exe', 'ego.exe']
+  const candidates = []
+
+  if (process.platform === 'win32') {
+    const roots = [
+      process.env.ProgramFiles,
+      process.env['ProgramFiles(x86)'],
+      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs') : null
+    ].filter(Boolean)
+    for (const root of roots) {
+      for (const name of winNames) {
+        candidates.push(path.join(root, 'Citro Labs', 'ego lite', 'Application', name))
+        candidates.push(path.join(root, 'Citro Labs', 'ego lite', 'Application', 'Current', name))
+      }
+    }
+  } else if (process.platform === 'darwin') {
+    const names = app ? ['ego', 'ego lite'] : ['ego-browser', 'ego']
+    for (const root of ['/Applications', path.join(os.homedir(), 'Applications')]) {
+      for (const name of names) {
+        candidates.push(path.join(root, 'ego lite.app', 'Contents', 'MacOS', name))
+      }
+    }
+  } else {
+    const names = app ? ['ego', 'ego lite'] : ['ego-browser', 'ego']
+    for (const dir of ['/opt/ego-lite', '/usr/local/bin', '/usr/bin', path.join(os.homedir(), '.local', 'bin')]) {
+      for (const name of names) candidates.push(path.join(dir, name))
+    }
+  }
+  return candidates
+}
+
+function findOnPath(kind) {
+  const names = kind === 'app' ? ['ego', 'ego lite'] : ['ego-browser', 'ego']
+  const which = process.platform === 'win32' ? 'where' : 'which'
+  for (const name of names) {
+    try {
+      const output = execFileSync(which, [name], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore']
+      })
+      const found = output.split(/\r?\n/).map((line) => line.trim()).find(Boolean)
+      if (found && fs.existsSync(found)) return found
+    } catch {
+      // try the next name
+    }
+  }
+  return null
+}
+
+/**
+ * Resolve the ego lite executable without relying on a machine-specific path.
+ * Set GGR_EGO_EXE or EGO_BROWSER_BIN to override.
+ *
+ * @param {{ kind?: 'browser' | 'app' }} [options]
+ * @returns {string | null}
+ */
+export function findEgoExecutable({ kind = 'browser' } = {}) {
+  for (const key of envKeys) {
+    const value = process.env[key]
+    if (value && fs.existsSync(value)) return value
+  }
+  const candidates = [...platformCandidates(kind), ...platformCandidates(kind === 'app' ? 'browser' : 'app')]
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) return candidate
+  }
+  return findOnPath(kind)
+}

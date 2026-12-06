@@ -2,6 +2,7 @@ import { ChildProcess } from 'child_process'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import path from 'path'
 import * as childProcess from 'node:child_process'
+import { findEgoExecutable } from '@geekgeekrun/utils/ego-path.mjs'
 import * as JSONStream from 'JSONStream'
 import { getLastUsedAndAvailableBrowser } from '../flow/DOWNLOAD_DEPENDENCIES/utils/browser-history'
 import { configWithBrowserAssistant } from '../features/config-with-browser-assistant'
@@ -50,6 +51,19 @@ export function createCookieAssistantWindow(
 
   let subProcessOfBossZhipinLoginPageWithPreloadExtension: ChildProcess | null = null
   const launchHandler = async (ev) => {
+    if (process.env.GGR_BROWSER === 'ego') {
+      const egoExe = findEgoExecutable({ kind: 'app' })
+      if (!egoExe) {
+        await dialog.showMessageBox({
+          type: 'error',
+          message: '未找到 ego lite',
+          detail: '请确认已安装 ego lite，或设置 GGR_EGO_EXE / EGO_BROWSER_BIN 指向 ego 可执行文件。'
+        })
+        return
+      }
+      childProcess.spawn(egoExe, [], { detached: true, stdio: 'ignore' }).unref()
+      return
+    }
     try {
       subProcessOfBossZhipinLoginPageWithPreloadExtension?.kill()
     } catch {

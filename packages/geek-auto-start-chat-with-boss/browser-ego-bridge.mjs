@@ -8,7 +8,8 @@ if (!port) {
   process.exit(2)
 }
 
-const task = await taskSpace('geekgeekrun-ego-worker')
+const taskSpaceName = process.env.GGR_EGO_TASK_SPACE || `geekgeekrun-ego-${process.pid}`
+const task = await taskSpace(taskSpaceName)
 const existingPages = await task.pages()
 const mainPage = existingPages[0] || (await task.newPage())
 const pages = new Map([['main', mainPage]])

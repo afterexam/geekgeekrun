@@ -51,9 +51,14 @@ export function createCookieAssistantWindow(
 
   let subProcessOfBossZhipinLoginPageWithPreloadExtension: ChildProcess | null = null
   const launchHandler = async (ev) => {
-    if (process.env.GGR_BROWSER === 'ego') {
+    const browserMode = process.env.GGR_BROWSER || 'ego'
+    if (browserMode !== 'puppeteer') {
       const egoExe = findEgoExecutable({ kind: 'app' })
-      if (!egoExe) {
+      if (egoExe) {
+        childProcess.spawn(egoExe, [], { detached: true, stdio: 'ignore' }).unref()
+        return
+      }
+      if (browserMode === 'ego') {
         await dialog.showMessageBox({
           type: 'error',
           message: '未找到 ego lite',
@@ -61,8 +66,6 @@ export function createCookieAssistantWindow(
         })
         return
       }
-      childProcess.spawn(egoExe, [], { detached: true, stdio: 'ignore' }).unref()
-      return
     }
     try {
       subProcessOfBossZhipinLoginPageWithPreloadExtension?.kill()

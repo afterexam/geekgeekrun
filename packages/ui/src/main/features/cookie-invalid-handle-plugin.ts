@@ -12,7 +12,7 @@ const runRecordId = minimist(process.argv.slice(2))['run-record-id'] ?? null
 export class CookieInvalidHandlePlugin {
   apply(hooks) {
     hooks.cookieWillSet.tapPromise('CookieInvalidHandlePlugin', async ({ cookies, browser } = {}) => {
-      let isValid = checkCookieListFormat(cookies)
+      let isValid = process.env.GGR_BROWSER_RESOLVED === 'ego' || checkCookieListFormat(cookies)
       while (!isValid) {
         try {
           browser && (await browser.close())
@@ -95,7 +95,7 @@ export class CookieInvalidHandlePlugin {
       } catch (err) {
         console.log(`close browser failed`, err)
       }
-      await writeStorageFile('boss-cookies.json', [])
+      if (process.env.GGR_BROWSER_RESOLVED !== 'ego') await writeStorageFile('boss-cookies.json', [])
       try {
         // popup login dialog, then update login status
         let app

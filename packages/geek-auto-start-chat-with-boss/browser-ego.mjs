@@ -11,6 +11,10 @@ import { findEgoExecutable } from '@geekgeekrun/utils/ego-path.mjs'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+export function isEgoAvailable() {
+  return Boolean(findEgoExecutable())
+}
+
 
 
 async function getFreePort() {
@@ -280,7 +284,7 @@ class EgoBrowser {
 
 export async function launch() {
   const egoBin = findEgoExecutable()
-  if (!egoBin) throw new Error('EGO_BROWSER_NOT_FOUND')
+  if (!egoBin) throw new Error('EGO_BROWSER_NOT_FOUND: install ego lite or set GGR_EGO_EXE / EGO_BROWSER_BIN')
   const port = await getFreePort()
   const bridgeCandidates = [
     process.env.GGR_EGO_BRIDGE,

@@ -92,10 +92,17 @@ let StealthPlugin
 let LaodengPlugin
 let AnonymizeUaPlugin
 export async function initPuppeteer () {
-  if (process.env.GGR_BROWSER === 'ego') {
-    puppeteer = await import('./browser-ego.mjs')
-    return { puppeteer }
+  const browserMode = process.env.GGR_BROWSER || 'ego'
+  if (browserMode !== 'puppeteer') {
+    const ego = await import('./browser-ego.mjs')
+    if (browserMode === 'ego' || ego.isEgoAvailable()) {
+      puppeteer = ego
+      process.env.GGR_BROWSER_RESOLVED = 'ego'
+      return { puppeteer }
+    }
+    console.warn('[browser] ego lite not found, falling back to puppeteer')
   }
+  process.env.GGR_BROWSER_RESOLVED = 'puppeteer'
   // production
   const importResult = await Promise.all(
     [
@@ -741,7 +748,7 @@ async function toRecommendPage (hooks) {
     autoStartChatEventBus.emit('LOGIN_STATUS_INVALID', {
       userInfoResponse
     })
-    if (process.env.GGR_BROWSER !== 'ego') {
+    if (process.env.GGR_BROWSER_RESOLVED !== 'ego') {
       writeStorageFile('boss-cookies.json', [])
     }
     throw new Error("LOGIN_STATUS_INVALID")
@@ -1771,7 +1778,7 @@ export async function mainLoop (hooks) {
       }
       await page.setCookie(bossCookies[i]);
     }
-    if (process.env.GGR_BROWSER === 'ego') {
+    if (process.env.GGR_BROWSER_RESOLVED === 'ego') {
       await page.evaluate((kv) => {
         Object.keys(kv).forEach((k) => {
           localStorage.setItem(k, kv[k])

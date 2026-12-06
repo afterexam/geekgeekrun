@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import Database from 'better-sqlite3'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
+const Database = require(process.env.GGR_SQLITE_MODULE || 'better-sqlite3')
 
 const runtime = path.join(os.homedir(), '.geekgeekrun')
 const storageDir = path.join(runtime, 'storage')

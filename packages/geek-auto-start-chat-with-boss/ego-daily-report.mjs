@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import Database from 'better-sqlite3'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
+const Database = require(process.env.GGR_SQLITE_MODULE || 'better-sqlite3')
 
 function localStamp(date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0')
@@ -59,6 +61,10 @@ const out = lines.join('\n') + '\n'
 const day = localStamp().slice(0, 10)
 const reportFile = path.join(logDir, `daily-report-${day}.md`)
 fs.writeFileSync(reportFile, out)
-fs.appendFileSync(path.join(logDir, 'daily-report.log'), `\n===== ${localStamp()} =====\n${out}`)
+try {
+  fs.appendFileSync(path.join(logDir, 'daily-report.log'), `\n===== ${localStamp()} =====\n${out}`)
+} catch (err) {
+  console.error('daily report append failed:', err.message)
+}
 console.log(out)
 console.log('REPORT_FILE', reportFile)

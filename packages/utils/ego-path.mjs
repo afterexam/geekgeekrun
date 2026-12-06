@@ -25,16 +25,16 @@ function platformCandidates(kind) {
       }
     }
   } else if (process.platform === 'darwin') {
-    const names = app ? ['ego', 'ego lite'] : ['ego-browser', 'ego']
+    const names = app ? ['ego lite', 'ego'] : ['ego-browser', 'ego']
+    for (const name of ['ego-browser', 'ego']) {
+      candidates.push(path.join(os.homedir(), '.local', 'bin', name))
+    }
     for (const root of ['/Applications', path.join(os.homedir(), 'Applications')]) {
       for (const appName of ['ego lite.app', 'ego.app', 'ego-lite.app']) {
         for (const name of names) {
           candidates.push(path.join(root, appName, 'Contents', 'MacOS', name))
         }
       }
-    }
-    for (const name of ['ego-browser', 'ego']) {
-      candidates.push(path.join(os.homedir(), '.local', 'bin', name))
     }
   } else {
     const names = app ? ['ego', 'ego lite', 'ego-lite'] : ['ego-browser', 'ego', 'ego-lite']

@@ -27,13 +27,15 @@ function platformCandidates(kind) {
   } else if (process.platform === 'darwin') {
     const names = app ? ['ego', 'ego lite'] : ['ego-browser', 'ego']
     for (const root of ['/Applications', path.join(os.homedir(), 'Applications')]) {
-      for (const name of names) {
-        candidates.push(path.join(root, 'ego lite.app', 'Contents', 'MacOS', name))
+      for (const appName of ['ego lite.app', 'ego.app', 'ego-lite.app']) {
+        for (const name of names) {
+          candidates.push(path.join(root, appName, 'Contents', 'MacOS', name))
+        }
       }
     }
   } else {
-    const names = app ? ['ego', 'ego lite'] : ['ego-browser', 'ego']
-    for (const dir of ['/opt/ego-lite', '/usr/local/bin', '/usr/bin', path.join(os.homedir(), '.local', 'bin')]) {
+    const names = app ? ['ego', 'ego lite', 'ego-lite'] : ['ego-browser', 'ego', 'ego-lite']
+    for (const dir of ['/opt/ego-lite', '/opt/ego', '/usr/local/bin', '/usr/bin', path.join(os.homedir(), '.local', 'bin')]) {
       for (const name of names) candidates.push(path.join(dir, name))
     }
   }

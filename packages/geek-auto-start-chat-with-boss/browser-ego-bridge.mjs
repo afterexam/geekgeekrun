@@ -37,7 +37,7 @@ async function runEval(page, code, arg) {
 async function assignElement(page, selector) {
   return page.evaluate((sel) => {
     const query = String(sel || '').trim();
-    const xpathQuery = query.startsWith('xpath/') ? query.slice(6) : query;
+    const xpathQuery = query.startsWith('xpath/') || query.startsWith('xpath=') ? query.slice(6) : query;
     let el = null
     try {
       el = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
@@ -54,7 +54,7 @@ async function assignElement(page, selector) {
 async function assignAll(page, selector) {
   return page.evaluate((sel) => {
     const query = String(sel || '').trim();
-    const xpathQuery = query.startsWith('xpath/') ? query.slice(6) : query;
+    const xpathQuery = query.startsWith('xpath/') || query.startsWith('xpath=') ? query.slice(6) : query;
     let list = []
     try {
       list = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
@@ -264,12 +264,12 @@ const handlers = {
     return true
   },
   async click({ pageId, selector }) {
-    await pageOf(pageId).evaluate((sel) => (() => { const q = String(sel || '').trim(); const x = q.startsWith('xpath/') ? q.slice(6) : q; return (x.startsWith('//') || x.startsWith('(')) ? document.evaluate(x, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue : document.querySelector(x) })()?.click(), selector)
+    await pageOf(pageId).evaluate((sel) => (() => { const q = String(sel || '').trim(); const x = q.startsWith('xpath/') || q.startsWith('xpath=') ? q.slice(6) : q; return (x.startsWith('//') || x.startsWith('(')) ? document.evaluate(x, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue : document.querySelector(x) })()?.click(), selector)
     return true
   },
   async waitForSelector({ pageId, selector, timeout }) {
     const page = pageOf(pageId)
-    const isXPath = /^\s*(xpath\/|\/\/|\()/.test(String(selector || ''))
+    const isXPath = /^\s*(xpath[=/]|\/\/|\()/.test(String(selector || ''))
     if (!isXPath) {
       try {
         await page.waitForSelector(selector, { timeout: timeout || 15000 })

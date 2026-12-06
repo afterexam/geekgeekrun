@@ -3,6 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import Database from 'better-sqlite3'
 
+function localStamp(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
 const runtime = path.join(os.homedir(), '.geekgeekrun')
 const storageDir = path.join(runtime, 'storage')
 const logDir = path.join(runtime, 'logs')
@@ -10,7 +15,10 @@ fs.mkdirSync(logDir, { recursive: true })
 const baselineFile = path.join(storageDir, 'ego-run-baseline.json')
 const baseline = fs.existsSync(baselineFile)
   ? JSON.parse(fs.readFileSync(baselineFile, 'utf8'))
-  : { startedAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(), counts: {} }
+  : { startedAt: localStamp(new Date(Date.now() - 24 * 3600 * 1000)), counts: {} }
+if (baseline.startedAt?.includes('T')) {
+  baseline.startedAt = localStamp(new Date(baseline.startedAt))
+}
 
 const db = new Database(path.join(storageDir, 'public.db'), { readonly: true })
 const tables = ['job_info', 'chat_startup_log', 'mark_as_not_suit_log', 'chat_message_record', 'llm_model_usage_record']
@@ -28,7 +36,7 @@ const chats = db
     `SELECT c.date, j.jobName, j.address
      FROM chat_startup_log c
      LEFT JOIN job_info j ON c.encryptJobId = j.encryptJobId
-     WHERE c.date > ?
+     WHERE datetime(c.date) > datetime(?)
      ORDER BY c.date ASC`
   )
   .all(baseline.startedAt)
@@ -48,9 +56,9 @@ if (!chats.length) lines.push('（无）')
 else for (const r of chats) lines.push(`- ${r.jobName || '(未知职位)'}${r.address ? ` @ ${r.address}` : ''} · ${r.date}`)
 
 const out = lines.join('\n') + '\n'
-const day = new Date().toISOString().slice(0, 10)
+const day = localStamp().slice(0, 10)
 const reportFile = path.join(logDir, `daily-report-${day}.md`)
 fs.writeFileSync(reportFile, out)
-fs.appendFileSync(path.join(logDir, 'daily-report.log'), `\n===== ${new Date().toISOString()} =====\n${out}`)
+fs.appendFileSync(path.join(logDir, 'daily-report.log'), `\n===== ${localStamp()} =====\n${out}`)
 console.log(out)
 console.log('REPORT_FILE', reportFile)

@@ -15,6 +15,11 @@ const tables = [
   'llm_model_usage_record'
 ]
 
+function localStamp(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
 fs.mkdirSync(storageDir, { recursive: true })
 
 const counts = {}
@@ -41,7 +46,7 @@ if (fs.existsSync(dbFile)) {
 }
 
 const baseline = {
-  startedAt: new Date().toISOString(),
+  startedAt: localStamp(),
   counts
 }
 fs.writeFileSync(baselineFile, JSON.stringify(baseline, null, 2))

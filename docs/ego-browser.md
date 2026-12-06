@@ -90,4 +90,4 @@ export GGR_EGO_TASK_SPACE=my-geekgeekrun
 - ego 模式依赖 ego lite 已安装并可用。
 - 部分 BOSS 请求通过页面内注入的 fetch/XHR 记录器捕获；页面首次加载前的请求
   不在记录范围内，启动阶段的登录检查已改为直接请求。
-- 每日运行/日报脚本是 Windows 辅助脚本，不是 ego 模式的必需组件。
+- 每日运行/日报脚本是 Windows 辅助脚本，不是 ego 模式的必需组件；它们使用打包后的 Electron Node，不依赖系统 PATH 里的 node。

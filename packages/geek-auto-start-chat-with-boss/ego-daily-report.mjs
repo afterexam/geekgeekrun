@@ -10,6 +10,13 @@ function localStamp(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
+function localDisplay(value) {
+  if (!value) return ''
+  const iso = value.includes('T') ? value : value.replace(' ', 'T') + 'Z'
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? value : localStamp(date)
+}
+
 const runtime = path.join(os.homedir(), '.geekgeekrun')
 const storageDir = path.join(runtime, 'storage')
 const logDir = path.join(runtime, 'logs')
@@ -47,7 +54,7 @@ db.close()
 const lines = []
 lines.push(`# GeekGeekRun 当日汇报`)
 lines.push('')
-lines.push(`基线时间：${baseline.startedAt}`)
+lines.push(`基线时间（本地）：${localDisplay(baseline.startedAt)}`)
 lines.push('')
 lines.push('| 指标 | 新增 |')
 lines.push('| --- | ---: |')
@@ -55,7 +62,7 @@ for (const t of tables) lines.push(`| ${labels[t]} | ${current[t] - (baseline.co
 lines.push('')
 lines.push('## 开聊名单')
 if (!chats.length) lines.push('（无）')
-else for (const r of chats) lines.push(`- ${r.jobName || '(未知职位)'}${r.address ? ` @ ${r.address}` : ''} · ${r.date}`)
+else for (const r of chats) lines.push(`- ${r.jobName || '(未知职位)'}${r.address ? ` @ ${r.address}` : ''} · ${localDisplay(r.date)}`)
 
 const out = lines.join('\n') + '\n'
 const day = localStamp().slice(0, 10)

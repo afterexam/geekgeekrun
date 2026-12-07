@@ -18,8 +18,8 @@ const baselineFile = path.join(storageDir, 'ego-run-baseline.json')
 const baseline = fs.existsSync(baselineFile)
   ? JSON.parse(fs.readFileSync(baselineFile, 'utf8'))
   : { startedAt: localStamp(new Date(Date.now() - 24 * 3600 * 1000)), counts: {} }
-if (baseline.startedAt?.includes('T')) {
-  baseline.startedAt = localStamp(new Date(baseline.startedAt))
+if (baseline.startedAt && !baseline.startedAt.includes('T') && !baseline.startedAt.endsWith('Z')) {
+  baseline.startedAt = new Date(baseline.startedAt).toISOString()
 }
 
 const db = new Database(path.join(storageDir, 'public.db'), { readonly: true })

@@ -48,7 +48,7 @@ if (fs.existsSync(dbFile)) {
 }
 
 const baseline = {
-  startedAt: localStamp(),
+  startedAt: new Date().toISOString(),
   counts
 }
 fs.writeFileSync(baselineFile, JSON.stringify(baseline, null, 2))

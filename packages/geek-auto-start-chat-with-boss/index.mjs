@@ -21,9 +21,9 @@ import {
   normalizeJobTypeList,
   isEmptyCombinableFilterCondition,
 } from './combineCalculator.mjs'
-import { default as jobFilterConditions } from './internal-config/job-filter-conditions-20241002.json'
-import { default as rawIndustryFilterExemption } from './internal-config/job-filter-industry-filter-exemption-20241002.json'
-import { ChatStartupFrom } from '@geekgeekrun/sqlite-plugin/dist/entity/ChatStartupLog'
+import { default as jobFilterConditions } from './internal-config/job-filter-conditions-20241002.json' assert { type: 'json' }
+import { default as rawIndustryFilterExemption } from './internal-config/job-filter-industry-filter-exemption-20241002.json' assert { type: 'json' }
+import { ChatStartupFrom } from '@geekgeekrun/sqlite-plugin/dist/entity/ChatStartupLog.js'
 import {
   MarkAsNotSuitReason,
   MarkAsNotSuitOp,
@@ -32,14 +32,14 @@ import {
   JobDetailRegExpMatchLogic,
   JobSource,
   CombineRecommendJobFilterType
-} from '@geekgeekrun/sqlite-plugin/dist/enums'
+} from '@geekgeekrun/sqlite-plugin/dist/enums.js'
 import {
   activeDescList,
   RECOMMEND_JOB_ENTRY_SELECTOR,
   USER_SET_EXPECT_JOB_ENTRIES_SELECTOR,
   SEARCH_BOX_SELECTOR,
 } from './constant.mjs'
-import { parseSalary } from "@geekgeekrun/sqlite-plugin/dist/utils/parser"
+import { parseSalary } from "@geekgeekrun/sqlite-plugin/dist/utils/parser.js"
 import { waitForSageTimeOrJustContinue } from './sage-time.mjs'
 import cityGroupData from './cityGroup.mjs'
 import { hasIntersection } from '@geekgeekrun/utils/number.mjs';
@@ -92,6 +92,17 @@ let StealthPlugin
 let LaodengPlugin
 let AnonymizeUaPlugin
 export async function initPuppeteer () {
+  const browserMode = process.env.GGR_BROWSER || 'ego'
+  if (browserMode !== 'puppeteer') {
+    const ego = await import('./browser-ego.mjs')
+    if (browserMode === 'ego' || ego.isEgoAvailable()) {
+      puppeteer = ego
+      process.env.GGR_BROWSER_RESOLVED = 'ego'
+      return { puppeteer }
+    }
+    console.warn('[browser] ego lite not found, falling back to puppeteer')
+  }
+  process.env.GGR_BROWSER_RESOLVED = 'puppeteer'
   // production
   const importResult = await Promise.all(
     [
@@ -702,19 +713,11 @@ async function setFilterCondition (selectedFilters) {
 }
 
 async function toRecommendPage (hooks) {
-  let userInfoPromise = page.waitForResponse((response) => {
-      if (response.url().startsWith('https://www.zhipin.com/wapi/zpuser/wap/getUserInfo.json')) {
-        return true
-      }
-      return false
-    }, { timeout: 120 * 1000 }).then((res) => {
-      return res.json()
-    })
   page.goto(recommendJobPageUrl, { timeout: 1 * 1000 }).catch(e => { void e })
   await sleep(3000)
   await page.waitForFunction(() => {
-    return document.readyState === 'complete'
-  }, { timeout: 120 * 1000 })
+    return document.readyState !== 'loading'
+  }, { timeout: 120 * 1000 }).catch(() => {})
   if (
     page.url().startsWith('https://www.zhipin.com/web/common/403.html') ||
     page.url().startsWith('https://www.zhipin.com/web/common/error.html')
@@ -723,18 +726,31 @@ async function toRecommendPage (hooks) {
   }
 
   await page.waitForFunction(({ recommendJobPageUrl }) => {
-    return location.href.startsWith(recommendJobPageUrl) && document.readyState === 'complete'
-  }, undefined, { recommendJobPageUrl })
+    return location.href.startsWith(recommendJobPageUrl) && document.readyState !== 'loading'
+  }, { timeout: 60 * 1000 }, { recommendJobPageUrl }).catch(() => {})
 
   hooks.pageLoaded?.call()
 
-  let userInfoResponse = await userInfoPromise
+  let userInfoResponse
+  try {
+    userInfoResponse = await page.evaluate(async () => {
+      const response = await fetch('https://www.zhipin.com/wapi/zpuser/wap/getUserInfo.json', {
+        credentials: 'include',
+        headers: { accept: 'application/json' }
+      })
+      return await response.json()
+    })
+  } catch (e) {
+    userInfoResponse = { code: -1, message: String(e?.message || e) }
+  }
   await hooks.userInfoResponse?.promise({ userInfoResponse, browser })
   if (userInfoResponse?.code !== 0) {
     autoStartChatEventBus.emit('LOGIN_STATUS_INVALID', {
       userInfoResponse
     })
-    writeStorageFile('boss-cookies.json', [])
+    if (process.env.GGR_BROWSER_RESOLVED !== 'ego') {
+      writeStorageFile('boss-cookies.json', [])
+    }
     throw new Error("LOGIN_STATUS_INVALID")
   } else {
     await storeStorage(page).catch(() => void 0)
@@ -912,7 +928,7 @@ async function toRecommendPage (hooks) {
               }
               return false
             }
-          );
+          ).catch(() => {})
           await storeStorage(page).catch(() => void 0)
           await sleepWithRandomDelay(2000)
           await waitForSageTimeOrJustContinue({
@@ -1168,7 +1184,7 @@ async function toRecommendPage (hooks) {
                         }
                         return false
                       }
-                    );
+                    ).catch(() => {})
                     await sleepWithRandomDelay(2000)
                   }
                   await waitForSageTimeOrJustContinue({
@@ -1556,16 +1572,30 @@ async function toRecommendPage (hooks) {
           await startChatButtonProxy.click()
 
           const waitAddFriendResponse = async () => {
-            const addFriendResponse = await page.waitForResponse(
-              response => {
-                if (
-                  response.url().startsWith('https://www.zhipin.com/wapi/zpgeek/friend/add.json') && response.url().includes(`jobId=${targetJobData.jobInfo.encryptId}`)
-                ) {
-                  return true
+            const addFriendResponse = await Promise.race([
+              page.waitForResponse(
+                response => {
+                  if (
+                    response.url().startsWith('https://www.zhipin.com/wapi/zpgeek/friend/add.json') && response.url().includes(`jobId=${targetJobData.jobInfo.encryptId}`)
+                  ) {
+                    return true
+                  }
+                  return false
                 }
-                return false
+              ),
+              sleep(10000).then(() => null)
+            ])
+            if (!addFriendResponse) {
+              await sleep(2000)
+              const currentUrl = await page.evaluate(() => location.href)
+              if (currentUrl.startsWith('https://www.zhipin.com/web/geek/chat')) {
+                throw new Error('PAGE_JUMPED_TO_CHAT_PAGE')
               }
-            );
+              if (await page.$('.greet-boss-dialog')) {
+                return { code: 0 }
+              }
+              throw new Error('WAIT_FOR_RESPONSE_TIMEOUT')
+            }
             await sleepWithRandomDelay(3000)
             let res
             try {
@@ -1574,7 +1604,8 @@ async function toRecommendPage (hooks) {
             }
             catch(err) {
               await sleep(2000)
-              if (page.url().startsWith('https://www.zhipin.com/web/geek/chat')) {
+              const currentUrl = await page.evaluate(() => location.href)
+              if (currentUrl.startsWith('https://www.zhipin.com/web/geek/chat')) {
                 throw new Error('PAGE_JUMPED_TO_CHAT_PAGE')
               }
               else {
@@ -1597,8 +1628,8 @@ async function toRecommendPage (hooks) {
             if (hasGoToChatPage) {
               await page.goBack()
               await page.waitForFunction(() => {
-                return location.href.startsWith(`https://www.zhipin.com/web/geek/jobs`) && document.readyState === 'complete'
-              })
+                return location.href.startsWith(`https://www.zhipin.com/web/geek/jobs`) && document.readyState !== 'loading'
+              }, { timeout: 30000 }).catch(() => {})
               await sleepWithRandomDelay(2000)
             }
             const closeDialogButtonProxy = await page.$('.greet-boss-dialog .greet-boss-footer .cancel-btn')
@@ -1749,7 +1780,15 @@ export async function mainLoop (hooks) {
       }
       await page.setCookie(bossCookies[i]);
     }
-    await setDomainLocalStorage(browser, localStoragePageUrl, bossLocalStorage)
+    if (process.env.GGR_BROWSER_RESOLVED === 'ego') {
+      await page.evaluate((kv) => {
+        Object.keys(kv).forEach((k) => {
+          localStorage.setItem(k, kv[k])
+        })
+      }, bossLocalStorage)
+    } else {
+      await setDomainLocalStorage(browser, localStoragePageUrl, bossLocalStorage)
+    }
     await page.bringToFront()
     // __GGR_INJECT_ANTI_ANTI_DEBUGGER__
     await hooks.mainFlowWillLaunch?.promise({

@@ -56,7 +56,9 @@ export function createCookieAssistantWindow(
     if (browserMode !== 'puppeteer') {
       const egoExe = findEgoExecutable({ kind: 'app' })
       if (egoExe) {
-        childProcess.spawn(egoExe, [], { detached: true, stdio: 'ignore' }).unref()
+        const egoProc = childProcess.spawn(egoExe, [], { detached: true, stdio: 'ignore' })
+        egoProc.on('error', (err) => console.error('launch ego failed:', err))
+        egoProc.unref()
         return
       }
       if (configuredMode === 'ego') {

@@ -24,12 +24,12 @@ fs.mkdirSync(logDir, { recursive: true })
 const baselineFile = path.join(storageDir, 'ego-run-baseline.json')
 const baseline = fs.existsSync(baselineFile)
   ? JSON.parse(fs.readFileSync(baselineFile, 'utf8'))
-  : { startedAt: localStamp(new Date(Date.now() - 24 * 3600 * 1000)), counts: {} }
+  : { startedAt: new Date(Date.now() - 24 * 3600 * 1000).toISOString(), counts: {} }
 if (baseline.startedAt && !baseline.startedAt.includes('T') && !baseline.startedAt.endsWith('Z')) {
   baseline.startedAt = new Date(baseline.startedAt).toISOString()
 }
 
-const db = new Database(path.join(storageDir, 'public.db'), { readonly: true })
+const dbFile = path.join(storageDir, 'public.db')
 const tables = ['job_info', 'chat_startup_log', 'mark_as_not_suit_log', 'chat_message_record', 'llm_model_usage_record']
 const labels = {
   job_info: '看过职位',
@@ -39,17 +39,40 @@ const labels = {
   llm_model_usage_record: 'LLM 调用'
 }
 const current = {}
-for (const t of tables) current[t] = db.prepare(`select count(*) c from ${t}`).get().c
-const chats = db
-  .prepare(
-    `SELECT c.date, j.jobName, j.address
-     FROM chat_startup_log c
-     LEFT JOIN job_info j ON c.encryptJobId = j.encryptJobId
-     WHERE datetime(c.date) > datetime(?)
-     ORDER BY c.date ASC`
-  )
-  .all(baseline.startedAt)
-db.close()
+for (const t of tables) current[t] = 0
+let chats = []
+if (fs.existsSync(dbFile)) {
+  let db = null
+  try {
+    db = new Database(dbFile, { readonly: true })
+    for (const t of tables) {
+      try {
+        current[t] = db.prepare(`select count(*) c from ${t}`).get().c
+      } catch {
+        current[t] = 0
+      }
+    }
+    try {
+      chats = db
+        .prepare(
+          `SELECT c.date, j.jobName, j.address
+           FROM chat_startup_log c
+           LEFT JOIN job_info j ON c.encryptJobId = j.encryptJobId
+           WHERE datetime(c.date) > datetime(?)
+           ORDER BY c.date ASC`
+        )
+        .all(baseline.startedAt)
+    } catch {
+      chats = []
+    }
+  } catch {
+    // Database may not be initialized yet on a fresh install.
+  } finally {
+    try {
+      db?.close()
+    } catch {}
+  }
+}
 
 const lines = []
 lines.push(`# GeekGeekRun 当日汇报`)
@@ -68,10 +91,5 @@ const out = lines.join('\n') + '\n'
 const day = localStamp().slice(0, 10)
 const reportFile = path.join(logDir, `daily-report-${day}.md`)
 fs.writeFileSync(reportFile, out)
-try {
-  fs.appendFileSync(path.join(logDir, 'daily-report.log'), `\n===== ${localStamp()} =====\n${out}`)
-} catch (err) {
-  console.error('daily report append failed:', err.message)
-}
-console.log(out)
+console.log(`\n===== ${localStamp()} =====\n${out}`)
 console.log('REPORT_FILE', reportFile)

@@ -5,6 +5,14 @@ import { execFileSync } from 'node:child_process'
 
 const envKeys = ['GGR_EGO_EXE', 'EGO_BROWSER_BIN', 'EGO_BROWSER_PATH', 'GGR_EGO_BROWSER']
 
+function isFile(p) {
+  try {
+    return Boolean(p) && fs.statSync(p).isFile()
+  } catch {
+    return false
+  }
+}
+
 function platformCandidates(kind) {
   const app = kind === 'app'
   const winNames = app
@@ -63,7 +71,7 @@ function findOnPath(kind) {
         timeout: 2000
       })
       const found = output.split(/\r?\n/).map((line) => line.trim()).find(Boolean)
-      if (found && fs.existsSync(found)) return found
+      if (isFile(found)) return found
     } catch {
       // try the next name
     }
@@ -80,12 +88,12 @@ function findOnPath(kind) {
  */
 export function findEgoExecutable({ kind = 'browser' } = {}) {
   for (const key of envKeys) {
-    const value = process.env[key]
-    if (value && fs.existsSync(value)) return value
+    const value = process.env[key]?.trim()
+    if (isFile(value)) return value
   }
   const candidates = [...platformCandidates(kind), ...platformCandidates(kind === 'app' ? 'browser' : 'app')]
   for (const candidate of candidates) {
-    if (candidate && fs.existsSync(candidate)) return candidate
+    if (isFile(candidate)) return candidate
   }
   return findOnPath(kind)
 }

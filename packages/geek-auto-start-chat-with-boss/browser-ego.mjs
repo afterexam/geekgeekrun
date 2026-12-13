@@ -1,6 +1,7 @@
 // Puppeteer-compatible facade backed by the ego browser.
 // The worker keeps calling page.$, page.evaluate, page.waitForSelector, etc.;
 // this module translates those calls to the ego `page` API over a local bridge.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
@@ -32,6 +33,15 @@ function fnCode(fn) {
   return typeof fn === 'string' ? fn : fn.toString()
 }
 
+function serializeArgs(args) {
+  return args.map((a) => (a instanceof EgoElement ? { __ggrElId: a.id } : a))
+}
+
+const NULL_HANDLE = {
+  asElement: () => null,
+  dispose: async () => {}
+}
+
 class EgoElement {
   constructor(page, id) {
     this.page = page
@@ -40,11 +50,17 @@ class EgoElement {
   asElement() {
     return this
   }
-  async evaluate(fn, arg) {
-    return this.page._rpc('elementEval', { id: this.id, code: fnCode(fn), arg: arg ?? null })
+  async dispose() {}
+  async evaluate(fn, ...args) {
+    return this.page._rpc('elementEval', { id: this.id, code: fnCode(fn), args: serializeArgs(args) })
   }
   async click() {
     return this.page._rpc('elementClick', { id: this.id })
+  }
+  async scrollIntoView() {
+    return this.evaluate((el) => {
+      el.scrollIntoView({ block: 'center' })
+    })
   }
   async boundingBox() {
     return this.page._rpc('elementBoundingBox', { id: this.id })
@@ -55,11 +71,17 @@ class EgoElement {
   async type(text) {
     return this.page._rpc('elementType', { id: this.id, text })
   }
-  async $ (selector) {
-    return this.page.$(selector)
+  async press(key) {
+    await this.focus()
+    return this.page.keyboard.press(key)
   }
-  async $$ (selector) {
-    return this.page.$$(selector)
+  async $(selector) {
+    const id = await this.page._rpc('query', { selector, rootId: this.id })
+    return id ? new EgoElement(this.page, id) : null
+  }
+  async $$(selector) {
+    const ids = (await this.page._rpc('queryAll', { selector, rootId: this.id })) || []
+    return ids.map((id) => new EgoElement(this.page, id))
   }
 }
 
@@ -71,6 +93,7 @@ class EgoPage {
     this._listeners = { request: [], response: [] }
     this._seenReq = new Set()
     this._seenRes = new Set()
+    this._consumedRes = new Set()
     this._reqCache = new Map()
     this._netTimer = null
     this.keyboard = {
@@ -114,20 +137,23 @@ class EgoPage {
     return this._rpc('bringToFront')
   }
   async goBack() {
-    return this._rpc('goBack')
+    const r = await this._rpc('goBack')
+    this._url = (await this._rpc('url')) || this._url
+    this._resetNet()
+    return r
   }
-  async evaluate(fn, arg) {
-    return this._rpc('evaluate', { code: fnCode(fn), arg: arg ?? null })
+  async evaluate(fn, ...args) {
+    return this._rpc('evaluate', { code: fnCode(fn), args: serializeArgs(args) })
   }
-  async evaluateHandle(fn, arg) {
-    const id = await this._rpc('evaluateHandle', { code: fnCode(fn), arg: arg ?? null })
-    return id ? new EgoElement(this, id) : null
+  async evaluateHandle(fn, ...args) {
+    const id = await this._rpc('evaluateHandle', { code: fnCode(fn), args: serializeArgs(args) })
+    return id ? new EgoElement(this, id) : NULL_HANDLE
   }
-  async $ (selector) {
+  async $(selector) {
     const id = await this._rpc('query', { selector })
     return id ? new EgoElement(this, id) : null
   }
-  async $$ (selector) {
+  async $$(selector) {
     const ids = (await this._rpc('queryAll', { selector })) || []
     return ids.map((id) => new EgoElement(this, id))
   }
@@ -136,11 +162,13 @@ class EgoPage {
     return id ? new EgoElement(this, id) : null
   }
   async waitForFunction(fn, options = {}, ...args) {
-    return this._rpc('waitForFunction', {
+    const r = await this._rpc('waitForFunction', {
       code: fnCode(fn),
-      arg: args.length ? args[0] : null,
+      args: serializeArgs(args),
       timeout: options?.timeout ?? 15000
     })
+    this._url = (await this._rpc('url')) || this._url
+    return r
   }
   async click(selector) {
     return this._rpc('click', { selector })
@@ -160,20 +188,28 @@ class EgoPage {
   _resetNet() {
     this._seenReq = new Set()
     this._seenRes = new Set()
+    this._consumedRes = new Set()
     this._reqCache = new Map()
+  }
+  _syncReqCache(requests) {
+    for (const r of requests || []) {
+      if (!this._reqCache.has(r.id)) {
+        this._reqCache.set(r.id, { id: r.id, url: () => r.url, postData: () => r.postData })
+      }
+    }
   }
   _startNetPolling() {
     if (this._netTimer) return
     this._netTimer = setInterval(async () => {
       try {
         const net = await this._rpc('getNet')
+        this._syncReqCache(net.requests)
         for (const r of net.requests || []) {
           const key = `${r.id}:${r.url}`
           if (this._seenReq.has(key)) continue
           this._seenReq.add(key)
-          const req = { id: r.id, url: () => r.url, postData: () => r.postData }
-          this._reqCache.set(r.id, req)
-          for (const h of this._listeners.request) {
+          const req = this._reqCache.get(r.id)
+          for (const h of [...(this._listeners.request || [])]) {
             try {
               h(req)
             } catch {}
@@ -184,7 +220,7 @@ class EgoPage {
           if (this._seenRes.has(key)) continue
           this._seenRes.add(key)
           const res = this._responseFrom(e)
-          for (const h of this._listeners.response) {
+          for (const h of [...(this._listeners.response || [])]) {
             try {
               h(res)
             } catch {}
@@ -200,11 +236,17 @@ class EgoPage {
     while (Date.now() < deadline) {
       try {
         const net = await this._rpc('getNet')
+        this._syncReqCache(net.requests)
         for (const e of net.responses || []) {
           if (e.ts && e.ts < since) continue
+          const key = `${e.id}:${e.url}`
+          if (this._consumedRes.has(key)) continue
           const res = this._responseFrom(e)
           try {
-            if (await predicate(res)) return res
+            if (await predicate(res)) {
+              this._consumedRes.add(key)
+              return res
+            }
           } catch {}
         }
       } catch {}
@@ -250,9 +292,11 @@ class EgoPage {
 }
 
 class EgoBrowser {
-  constructor(child, port) {
+  constructor(child, port, token, bridgeOut) {
     this.child = child
     this.port = port
+    this.token = token
+    this.bridgeOut = bridgeOut
     this._cookies = []
   }
   process() {
@@ -261,7 +305,10 @@ class EgoBrowser {
   async _cmd(payload) {
     const res = await fetch(`http://127.0.0.1:${this.port}/cmd`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-ggr-token': this.token
+      },
       body: JSON.stringify(payload)
     })
     const data = await res.json()
@@ -279,6 +326,9 @@ class EgoBrowser {
   async close() {
     try {
       this.child.kill()
+    } catch {}
+    try {
+      if (this.bridgeOut) fs.rmSync(this.bridgeOut, { force: true })
     } catch {}
   }
 }
@@ -303,11 +353,23 @@ export async function launch() {
   const bridgeOut = path.join(bridgeOutDir, `browser-ego-bridge-${process.pid}.mjs`)
   fs.writeFileSync(bridgeOut, fs.readFileSync(bridgeFile))
   const bridgePath = pathToFileURL(bridgeOut).href
-  const code = `globalThis.GGR_BRIDGE_PORT=${port}; await import(${JSON.stringify(bridgePath)})`
+  const token = crypto.randomBytes(16).toString('hex')
+  const code = `globalThis.GGR_BRIDGE_PORT=${port}; globalThis.GGR_BRIDGE_TOKEN=${JSON.stringify(token)}; await import(${JSON.stringify(bridgePath)})`
   const child = spawn(egoBin, ['nodejs', '-e', code], {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true
   })
+  const cleanupBridge = () => {
+    try {
+      fs.rmSync(bridgeOut, { force: true })
+    } catch {}
+  }
+  let spawnErr = null
+  child.once('error', (err) => {
+    spawnErr = err
+    cleanupBridge()
+  })
+  child.once('exit', cleanupBridge)
   let stderr = ''
   child.stderr.on('data', (d) => {
     stderr += d.toString()
@@ -319,15 +381,17 @@ export async function launch() {
   })
   const deadline = Date.now() + 30000
   while (Date.now() < deadline) {
+    if (spawnErr) throw spawnErr
     if (child.exitCode != null) throw new Error(`EGO_BRIDGE_EXIT ${child.exitCode} ${stderr.slice(-1000)}`)
     try {
       const res = await fetch(`http://127.0.0.1:${port}/health`)
-      if (res.ok) return new EgoBrowser(child, port)
+      if (res.ok) return new EgoBrowser(child, port, token, bridgeOut)
     } catch {}
     await sleep(300)
   }
   try {
     child.kill()
   } catch {}
+  cleanupBridge()
   throw new Error(`EGO_BRIDGE_TIMEOUT ${stderr.slice(-1000)}`)
 }

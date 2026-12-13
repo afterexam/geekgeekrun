@@ -3,6 +3,7 @@
 import http from 'node:http'
 
 const port = Number(globalThis.GGR_BRIDGE_PORT)
+const token = String(globalThis.GGR_BRIDGE_TOKEN || '')
 if (!port) {
   console.error('GGR_BRIDGE_PORT missing')
   process.exit(2)
@@ -14,81 +15,105 @@ const existingPages = await task.pages()
 const mainPage = existingPages[0] || (await task.newPage())
 const pages = new Map([['main', mainPage]])
 let pageSeq = 0
-let elementSeq = 0
 
 function pageOf(id) {
   return pages.get(id || 'main') || mainPage
 }
 
-async function runEval(page, code, arg) {
+async function runEval(page, code, args = []) {
   return page.evaluate(
-    async ({ code, arg }) => {
+    async ({ code, args }) => {
+      const resolveArg = (a) => (a && typeof a === 'object' && a.__ggrElId ? document.querySelector(`[data-ggr-id="${a.__ggrElId}"]`) : a)
+      const resolved = (args || []).map(resolveArg)
       const src = String(code || '').trim()
       const looksLikeFn = /^(async\s*)?(function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/.test(src)
       const fn = looksLikeFn ? eval(`(${code})`) : null
-      if (fn) return await fn(arg)
+      if (fn) return await fn(...resolved)
       // String expression: evaluate against the page document.
       return eval(code)
     },
-    { code, arg: arg ?? null }
+    { code, args }
   )
 }
 
-async function assignElement(page, selector) {
-  return page.evaluate((sel) => {
-    const query = String(sel || '').trim();
-    const xpathQuery = query.startsWith('xpath/') || query.startsWith('xpath=') ? query.slice(6) : query;
-    let el = null
-    try {
-      el = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
-        ? document.evaluate(xpathQuery, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
-        : document.querySelector(xpathQuery)
-    } catch {}
-    if (!el) return null
-    const id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
-    el.setAttribute('data-ggr-id', id)
-    return id
-  }, selector)
-}
-
-async function assignAll(page, selector) {
-  return page.evaluate((sel) => {
-    const query = String(sel || '').trim();
-    const xpathQuery = query.startsWith('xpath/') || query.startsWith('xpath=') ? query.slice(6) : query;
-    let list = []
-    try {
-      list = (xpathQuery.startsWith('//') || xpathQuery.startsWith('('))
-        ? (() => { const r = document.evaluate(xpathQuery, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); return Array.from({ length: r.snapshotLength }, (_, i) => r.snapshotItem(i)) })()
-        : [...document.querySelectorAll(xpathQuery)]
-    } catch {}
-    return list.map((el) => {
-      const id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
-      el.setAttribute('data-ggr-id', id)
-      return id
-    })
-  }, selector)
-}
-
-async function elementEval(page, id, code, arg) {
+async function assignElement(page, selector, rootId = null) {
   return page.evaluate(
-    async ({ id, code, arg }) => {
+    ({ sel, rootId }) => {
+      const root = rootId ? document.querySelector(`[data-ggr-id="${rootId}"]`) : document
+      if (!root) return null
+      const query = String(sel || '').trim()
+      const xpathQuery = query.startsWith('xpath/') || query.startsWith('xpath=') ? query.slice(6) : query
+      let el = null
+      try {
+        el =
+          xpathQuery.startsWith('//') || xpathQuery.startsWith('(')
+            ? document.evaluate(xpathQuery, root, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue
+            : root.querySelector(xpathQuery)
+      } catch {}
+      if (!el) return null
+      let id = el.getAttribute('data-ggr-id')
+      if (!id) {
+        id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
+        el.setAttribute('data-ggr-id', id)
+      }
+      return id
+    },
+    { sel: selector, rootId }
+  )
+}
+
+async function assignAll(page, selector, rootId = null) {
+  return page.evaluate(
+    ({ sel, rootId }) => {
+      const root = rootId ? document.querySelector(`[data-ggr-id="${rootId}"]`) : document
+      if (!root) return []
+      const query = String(sel || '').trim()
+      const xpathQuery = query.startsWith('xpath/') || query.startsWith('xpath=') ? query.slice(6) : query
+      let list = []
+      try {
+        list =
+          xpathQuery.startsWith('//') || xpathQuery.startsWith('(')
+            ? (() => {
+                const r = document.evaluate(xpathQuery, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null)
+                return Array.from({ length: r.snapshotLength }, (_, i) => r.snapshotItem(i))
+              })()
+            : [...root.querySelectorAll(xpathQuery)]
+      } catch {}
+      return list.map((el) => {
+        let id = el.getAttribute('data-ggr-id')
+        if (!id) {
+          id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
+          el.setAttribute('data-ggr-id', id)
+        }
+        return id
+      })
+    },
+    { sel: selector, rootId }
+  )
+}
+
+async function elementEval(page, id, code, args = []) {
+  return page.evaluate(
+    async ({ id, code, args }) => {
       const el = document.querySelector(`[data-ggr-id="${id}"]`)
       if (!el) return null
+      const resolveArg = (a) => (a && typeof a === 'object' && a.__ggrElId ? document.querySelector(`[data-ggr-id="${a.__ggrElId}"]`) : a)
+      const resolved = (args || []).map(resolveArg)
       const src = String(code || '').trim()
       const looksLikeFn = /^(async\s*)?(function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/.test(src)
       const fn = looksLikeFn ? eval(`(${code})`) : null
-      if (fn) return await fn(el, arg)
+      if (fn) return await fn(el, ...resolved)
       return eval(code)
     },
-    { id, code, arg: arg ?? null }
+    { id, code, args }
   )
 }
 
-async function waitForFunction(page, code, arg, timeout) {
+async function waitForFunction(page, code, args, timeout) {
   const deadline = Date.now() + (timeout || 15000)
   while (Date.now() < deadline) {
     try {
-      const v = await runEval(page, code, arg)
+      const v = await runEval(page, code, args)
       if (v) return true
     } catch {}
     await page.waitForTimeout(200)
@@ -101,25 +126,34 @@ async function installNet(page) {
     await page.evaluate(() => {
       if (window.__ggrNet?.installed) return
       const net = (window.__ggrNet = { installed: true, seq: 0, requests: [], responses: [] })
+      const absUrl = (u) => {
+        try {
+          return new URL(String(u || ''), location.href).href
+        } catch {
+          return String(u || '')
+        }
+      }
       const pushReq = (method, url, postData) => {
         const id = ++net.seq
         net.requests.push({
           id,
           ts: Date.now(),
           method: method || 'GET',
-          url: String(url || ''),
+          url: absUrl(url),
           postData: postData == null ? null : String(postData)
         })
+        if (net.requests.length > 300) net.requests.splice(0, net.requests.length - 200)
         return id
       }
       const pushRes = (id, url, status, body) => {
         net.responses.push({
           id,
           ts: Date.now(),
-          url: String(url || ''),
+          url: absUrl(url),
           status,
           body: typeof body === 'string' ? body : String(body ?? '')
         })
+        if (net.responses.length > 300) net.responses.splice(0, net.responses.length - 200)
       }
       const origFetch = window.fetch
       if (origFetch) {
@@ -159,14 +193,17 @@ async function installNet(page) {
 
 async function getNet(page) {
   try {
-    return await page.evaluate(() =>
+    const res = await page.evaluate(() =>
       window.__ggrNet
         ? {
+            installed: true,
             requests: window.__ggrNet.requests.slice(-200),
             responses: window.__ggrNet.responses.slice(-200)
           }
-        : { requests: [], responses: [] }
+        : { installed: false, requests: [], responses: [] }
     )
+    if (!res.installed) await installNet(page)
+    return { requests: res.requests, responses: res.responses }
   } catch {
     return { requests: [], responses: [] }
   }
@@ -214,52 +251,56 @@ const handlers = {
     } catch {}
     return true
   },
-  async evaluate({ pageId, code, arg }) {
-    return await runEval(pageOf(pageId), code, arg)
+  async evaluate({ pageId, code, args }) {
+    return await runEval(pageOf(pageId), code, args)
   },
-  async evaluateHandle({ pageId, code, arg }) {
+  async evaluateHandle({ pageId, code, args }) {
     const page = pageOf(pageId)
     const id = await page.evaluate(
-      async ({ code, arg }) => {
+      async ({ code, args }) => {
+        const resolveArg = (a) => (a && typeof a === 'object' && a.__ggrElId ? document.querySelector(`[data-ggr-id="${a.__ggrElId}"]`) : a)
+        const resolved = (args || []).map(resolveArg)
         const src = String(code || '').trim()
         const looksLikeFn = /^(async\s*)?(function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/.test(src)
         const fn = looksLikeFn ? eval(`(${code})`) : null
-        const el = fn ? await fn(arg) : eval(code)
+        const el = fn ? await fn(...resolved) : eval(code)
         if (!el || el.nodeType !== 1) return null
-        const id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
-        el.setAttribute('data-ggr-id', id)
+        let id = el.getAttribute('data-ggr-id')
+        if (!id) {
+          id = `ggr-${Date.now()}-${(window.__ggrSeq = (window.__ggrSeq || 0) + 1)}`
+          el.setAttribute('data-ggr-id', id)
+        }
         return id
       },
-      { code, arg: arg ?? null }
+      { code, args: args || [] }
     )
     return id
   },
-  async query({ pageId, selector }) {
-    return await assignElement(pageOf(pageId), selector)
+  async query({ pageId, selector, rootId }) {
+    return await assignElement(pageOf(pageId), selector, rootId)
   },
-  async queryAll({ pageId, selector }) {
-    return await assignAll(pageOf(pageId), selector)
+  async queryAll({ pageId, selector, rootId }) {
+    return await assignAll(pageOf(pageId), selector, rootId)
   },
-  async elementEval({ pageId, id, code, arg }) {
-    return await elementEval(pageOf(pageId), id, code, arg)
+  async elementEval({ pageId, id, code, args }) {
+    return await elementEval(pageOf(pageId), id, code, args)
   },
   async elementClick({ pageId, id }) {
-    return await elementEval(pageOf(pageId), id, `(el) => { el.scrollIntoView({ block: 'center' }); el.click(); return true }`, null)
+    return await elementEval(pageOf(pageId), id, `(el) => { el.scrollIntoView({ block: 'center' }); el.click(); return true }`)
   },
   async elementBoundingBox({ pageId, id }) {
     return await elementEval(
       pageOf(pageId),
       id,
-      `(el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }`,
-      null
+      `(el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } }`
     )
   },
   async elementFocus({ pageId, id }) {
-    return await elementEval(pageOf(pageId), id, `(el) => { el.focus(); return true }`, null)
+    return await elementEval(pageOf(pageId), id, `(el) => { el.focus(); return true }`)
   },
   async elementType({ pageId, id, text }) {
     const page = pageOf(pageId)
-    await elementEval(page, id, `(el) => { el.focus(); return true }`, null)
+    await elementEval(page, id, `(el) => { el.focus(); return true }`)
     await page.keyboard.type(text)
     return true
   },
@@ -272,9 +313,11 @@ const handlers = {
     const isXPath = /^\s*(xpath[=/]|\/\/|\()/.test(String(selector || ''))
     if (!isXPath) {
       try {
-        await page.waitForSelector(selector, { timeout: timeout || 15000 })
+        await page.waitForSelector(selector, { state: 'attached', timeout: timeout || 15000 })
       } catch {}
-      return await assignElement(page, selector)
+      const id = await assignElement(page, selector)
+      if (!id) throw new Error(`WAIT_FOR_SELECTOR_TIMEOUT ${selector}`)
+      return id
     }
     const deadline = Date.now() + (timeout || 15000)
     while (Date.now() < deadline) {
@@ -282,10 +325,10 @@ const handlers = {
       if (id) return id
       await page.waitForTimeout(200)
     }
-    return null
+    throw new Error(`WAIT_FOR_SELECTOR_TIMEOUT ${selector}`)
   },
-  async waitForFunction({ pageId, code, arg, timeout }) {
-    return await waitForFunction(pageOf(pageId), code, arg, timeout)
+  async waitForFunction({ pageId, code, args, timeout }) {
+    return await waitForFunction(pageOf(pageId), code, args, timeout)
   },
   async mouseMove({ pageId, x, y }) {
     await pageOf(pageId).mouse.move(x, y)
@@ -322,7 +365,7 @@ const handlers = {
     return id
   },
   async pages() {
-    return ['main']
+    return Array.from(pages.keys())
   },
   async closePage({ pageId }) {
     const p = pageOf(pageId)
@@ -341,15 +384,10 @@ const handlers = {
   },
   async cookies() {
     return []
-  },
-  async fakeResponse() {
-    await new Promise((r) => setTimeout(r, 600))
-    return true
   }
 }
 
 const server = http.createServer((req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*')
   if (req.method === 'GET' && req.url === '/health') {
     res.writeHead(200)
     res.end('ok')
@@ -358,6 +396,11 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'POST' || req.url !== '/cmd') {
     res.writeHead(404)
     res.end('not found')
+    return
+  }
+  if (token && req.headers['x-ggr-token'] !== token) {
+    res.writeHead(403)
+    res.end('forbidden')
     return
   }
   let body = ''

@@ -1572,8 +1572,8 @@ async function toRecommendPage (hooks) {
           await startChatButtonProxy.click()
 
           const waitAddFriendResponse = async () => {
-            const addFriendResponse = await Promise.race([
-              page.waitForResponse(
+            const addFriendResponse = await page
+              .waitForResponse(
                 response => {
                   if (
                     response.url().startsWith('https://www.zhipin.com/wapi/zpgeek/friend/add.json') && response.url().includes(`jobId=${targetJobData.jobInfo.encryptId}`)
@@ -1581,10 +1581,10 @@ async function toRecommendPage (hooks) {
                     return true
                   }
                   return false
-                }
-              ),
-              sleep(10000).then(() => null)
-            ])
+                },
+                { timeout: 10000 }
+              )
+              .catch(() => null)
             if (!addFriendResponse) {
               await sleep(2000)
               const currentUrl = await page.evaluate(() => location.href)
@@ -1781,11 +1781,14 @@ export async function mainLoop (hooks) {
       await page.setCookie(bossCookies[i]);
     }
     if (process.env.GGR_BROWSER_RESOLVED === 'ego') {
-      await page.evaluate((kv) => {
-        Object.keys(kv).forEach((k) => {
-          localStorage.setItem(k, kv[k])
-        })
-      }, bossLocalStorage)
+      await page
+        .evaluate((kv) => {
+          if (!location.hostname.endsWith('zhipin.com')) return
+          Object.keys(kv || {}).forEach((k) => {
+            localStorage.setItem(k, kv[k])
+          })
+        }, bossLocalStorage)
+        .catch(() => {})
     } else {
       await setDomainLocalStorage(browser, localStoragePageUrl, bossLocalStorage)
     }

@@ -2,6 +2,7 @@ import { AUTO_CHAT_ERROR_EXIT_CODE } from '../../common/enums/auto-start-chat'
 import { daemonEE, sendToDaemon } from '../flow/OPEN_SETTING_WINDOW/connect-to-daemon'
 import { saveAndGetCurrentRunRecord } from '../flow/OPEN_SETTING_WINDOW/utils/db'
 import minimist from 'minimist'
+import { app } from 'electron'
 
 export async function runCommon({ mode }) {
   await sendToDaemon(
@@ -44,7 +45,7 @@ export async function runCommon({ mode }) {
   const args =
     process.env.NODE_ENV === 'development'
       ? [process.argv[1], `--mode=${mode}`, `--run-record-id=${currentRunRecord?.id || 0}`]
-      : [`--mode=${mode}`, `--run-record-id=${currentRunRecord?.id || 0}`]
+      : [app.getAppPath(), `--mode=${mode}`, `--run-record-id=${currentRunRecord?.id || 0}`]
   await sendToDaemon(
     {
       type: 'start-worker',

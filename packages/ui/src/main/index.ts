@@ -9,6 +9,12 @@ const enableLogToFile = process.env.GEEKGEEKRUN_ENABLE_LOG_TO_FILE === String(1)
 if (isUiDev || enableLogToFile) {
   overrideConsole()
 }
+
+// root 用户（如 WSL）下 Chromium sandbox 不可用，禁用之；子进程通过 ELECTRON_DISABLE_SANDBOX 继承
+if (process.platform === 'linux' && typeof process.getuid === 'function' && process.getuid() === 0) {
+  app.commandLine.appendSwitch('no-sandbox')
+  process.env.ELECTRON_DISABLE_SANDBOX = '1'
+}
 console.log('NODE_ENV:', process.env.NODE_ENV)
 
 // 捕获未处理的 EPIPE 错误

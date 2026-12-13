@@ -1,4 +1,5 @@
 import { spawn } from 'child_process'
+import { app } from 'electron'
 import {
   ensureStorageFileExist,
   writeStorageFile,
@@ -26,11 +27,13 @@ export async function launchDaemon() {
   async function startDaemon() {
     console.log('启动守护进程...')
     // 添加参数使守护进程在后台运行，不显示 UI
+    const appPath =
+      process.env.NODE_ENV === 'development'
+        ? process.argv[1]
+        : app.getAppPath()
     daemonProcess = spawn(
       process.argv[0],
-      process.env.NODE_ENV === 'development'
-        ? [process.argv[1], `--mode=launchDaemon`]
-        : [`--mode=launchDaemon`],
+      [appPath, `--mode=launchDaemon`],
       {
         stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
         detached: true,

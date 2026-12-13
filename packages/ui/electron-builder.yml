@@ -16,6 +16,7 @@ files:
   - '!node_modules/highlight.js/{styles,scss}/*'
   - '!node_modules/typeorm/browser/*'
 asarUnpack:
+  - '**/*.node'
   - 'resources/**'
 win:
   executableName: geekgeekrun

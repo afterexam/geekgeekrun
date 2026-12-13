@@ -420,3 +420,9 @@ const server = http.createServer((req, res) => {
   })
 })
 server.listen(port, '127.0.0.1', () => console.log('EGO_BRIDGE_READY', port))
+
+// Keep this process alive: the ego harness exits the process once the entry
+// script finishes, which would kill this bridge HTTP server. Park here
+// forever; the parent stops the bridge by killing this process
+// (see EgoBrowser.close() in browser-ego.mjs).
+await new Promise(() => {})

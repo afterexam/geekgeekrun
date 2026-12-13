@@ -355,10 +355,19 @@ export async function launch() {
   const bridgePath = pathToFileURL(bridgeOut).href
   const token = crypto.randomBytes(16).toString('hex')
   const code = `globalThis.GGR_BRIDGE_PORT=${port}; globalThis.GGR_BRIDGE_TOKEN=${JSON.stringify(token)}; await import(${JSON.stringify(bridgePath)})`
-  const child = spawn(egoBin, ['nodejs', '-e', code], {
-    stdio: ['ignore', 'pipe', 'pipe'],
+  // The Linux port's CLI only accepts the entry script on stdin:
+  // `ego-browser nodejs -e <code>` is rejected (prints usage, exit 2).
+  // Feed the bootstrap code through stdin instead — this is also the
+  // upstream ego-browser calling convention (heredoc script on stdin).
+  const child = spawn(egoBin, ['nodejs'], {
+    stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true
   })
+  child.stdin.on('error', () => {})
+  try {
+    child.stdin.write(code)
+    child.stdin.end()
+  } catch {}
   const cleanupBridge = () => {
     try {
       fs.rmSync(bridgeOut, { force: true })
